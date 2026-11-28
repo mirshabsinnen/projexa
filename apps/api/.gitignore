@@ -1,0 +1,11 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/generated/prisma
+
+# Local assistant skill downloads and metadata
+.agents/skills/prisma-*
+.claude/skills/prisma-*
+.windsurf/
+skills-lock.json
