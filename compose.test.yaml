@@ -1,0 +1,27 @@
+name: projexa-test
+
+services:
+  postgres-test:
+    image: postgres:17
+    container_name: projexa-postgres-test
+    environment:
+      POSTGRES_USER: projexa_test_admin
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_ADMIN_PASSWORD:?POSTGRES_TEST_ADMIN_PASSWORD is required}
+      POSTGRES_DB: postgres
+      PROJEXA_TEST_PASSWORD: ${PROJEXA_TEST_PASSWORD:?PROJEXA_TEST_PASSWORD is required}
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+      - ./docker/postgres-test/init/01-create-test-role.sh:/docker-entrypoint-initdb.d/01-create-test-role.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres_test_data:
