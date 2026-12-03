@@ -14,6 +14,7 @@ import { hashSessionToken, SessionTokenService } from './session-token.service.j
 
 export const SESSION_COOKIE = 'projexa_session';
 export const CSRF_EXPIRY_CODE = 'CSRF_TOKEN_EXPIRED';
+const DUMMY_PASSWORD = '__projexa_dummy_password__';
 
 export interface SafeUser {
   id: string;
@@ -89,7 +90,11 @@ export class AuthService {
         passwordHash,
         displayName: input.displayName.trim(),
         sessions: {
-          create: { tokenHash: sessionToken.tokenHash, expiresAt },
+          create: {
+            tokenHash: sessionToken.tokenHash,
+            expiresAt,
+            authenticatedAt: new Date(),
+          },
         },
       },
       include: { sessions: { where: { tokenHash: sessionToken.tokenHash } } },
@@ -110,7 +115,12 @@ export class AuthService {
       where: { email: normalizeEmail(input.email) },
     });
     if (!user) {
-      await this.passwordHashes.hash('__projexa_dummy_password__');
+      await this.passwordHashes.hash(DUMMY_PASSWORD);
+      throw this.invalidCredentials();
+    }
+
+    if (!user.passwordHash) {
+      await this.passwordHashes.hash(DUMMY_PASSWORD);
       throw this.invalidCredentials();
     }
 
@@ -123,6 +133,7 @@ export class AuthService {
         userId: user.id,
         tokenHash: sessionToken.tokenHash,
         expiresAt: new Date(Date.now() + this.config.sessionLifetimeSeconds * 1000),
+        authenticatedAt: new Date(),
       },
     });
     return { user: this.safeUser(user), token: sessionToken.token, sessionId: session.id };

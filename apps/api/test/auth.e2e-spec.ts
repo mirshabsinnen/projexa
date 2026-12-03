@@ -85,6 +85,8 @@ describe('authentication (PostgreSQL e2e)', () => {
 
     expect(session.tokenHash).toBe(hashSessionToken(sessionCookie));
     expect(session.tokenHash).not.toContain(sessionCookie);
+    expect(session.authenticatedAt).toBeInstanceOf(Date);
+    if (!user.passwordHash) throw new Error('Registered password hash was not persisted');
     expect(await getApp().get(PasswordHashService).verify(user.passwordHash, TEST_PASSWORD)).toBe(true);
     expect(user.passwordHash).toMatch(/^\$argon2id\$v=19\$/);
     expect(sessionCookie).toBeTruthy();
@@ -115,6 +117,42 @@ describe('authentication (PostgreSQL e2e)', () => {
       .send({ email, password: TEST_PASSWORD })
       .expect(409)
       .expect((response) => expect(response.body.code).toBe('ALREADY_AUTHENTICATED'));
+  });
+
+  it('signs in a password user with an authenticated session without changing the password hash', async () => {
+    const email = `${randomUUID()}@example.com`;
+    const firstAgent = request.agent(getApp().getHttpServer());
+    await register(firstAgent, email);
+
+    const userBefore = await getPrisma().user.findUniqueOrThrow({ where: { email } });
+    if (!userBefore.passwordHash) throw new Error('Password hash was not persisted for the registered user');
+
+    const signOutCsrf = await getCsrf(firstAgent);
+    await firstAgent
+      .post(`${API_PREFIX}/auth/sign-out`)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', signOutCsrf)
+      .send({})
+      .expect(204);
+
+    const secondAgent = request.agent(getApp().getHttpServer());
+    const signInCsrf = await getCsrf(secondAgent);
+    const response = await secondAgent
+      .post(`${API_PREFIX}/auth/sign-in`)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', signInCsrf)
+      .send({ email, password: TEST_PASSWORD })
+      .expect(201);
+
+    expect(response.body.user).not.toHaveProperty('passwordHash');
+    const userAfter = await getPrisma().user.findUniqueOrThrow({ where: { email } });
+    expect(userAfter.passwordHash).toBe(userBefore.passwordHash);
+
+    const latestSession = await getPrisma().session.findFirstOrThrow({
+      where: { userId: userAfter.id, revokedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(latestSession.authenticatedAt).toBeInstanceOf(Date);
   });
 
   it('uses generic credential errors and protects rejected mutations', async () => {
