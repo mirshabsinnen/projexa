@@ -1,20 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { AuthApiError, register, signIn } from "../lib/auth-api";
+import { useEffect } from "react";
+import { AuthApiError, beginGoogleSignIn, getAuthCapabilities, register, signIn } from "../lib/auth-api";
 
 type AuthMode = "register" | "sign-in";
 
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isRegister = mode === "register";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => oauthErrorMessage(searchParams.get("oauth") ?? undefined));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+  useEffect(() => {
+    getAuthCapabilities().then(({ googleOAuthEnabled }) => setGoogleEnabled(googleOAuthEnabled)).catch(() => setGoogleEnabled(false));
+  }, []);
+
+  async function handleGoogle() {
+    setError(null);
+    setIsGoogleLoading(true);
+    try { await beginGoogleSignIn(); }
+    catch (caughtError) { setError(caughtError instanceof Error ? caughtError.message : "Google sign-in is unavailable."); setIsGoogleLoading(false); }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,6 +54,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         <p className="eyebrow">PROJEXA / YOUR WORK, TOGETHER</p>
         <h1 id="auth-title">{isRegister ? "Make space for progress." : "Welcome back."}</h1>
         <p className="auth-intro">{isRegister ? "Create your account and bring the next idea into focus." : "Sign in to pick up where your team left off."}</p>
+        {googleEnabled && <div className="oauth-option"><button className="google-button" type="button" onClick={handleGoogle} disabled={isSubmitting || isGoogleLoading}>{isGoogleLoading ? "Opening Googleâ€¦" : "Continue with Google"}</button><div className="auth-divider"><span>or use email</span></div></div>}
         <form className="auth-form" onSubmit={handleSubmit}>
           {isRegister && <label><span>Display name</span><input name="displayName" autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required disabled={isSubmitting} /></label>}
           <label><span>Email address</span><input name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={isSubmitting} /></label>
@@ -51,4 +67,14 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       <aside className="auth-aside" aria-label="Product introduction"><div className="orb orb-one" /><div className="orb orb-two" /><div className="aside-content"><p className="eyebrow">ONE CLEAR PLACE</p><h2>Turn scattered work into shared momentum.</h2><p>Projexa keeps the people, priorities, and progress that matter close at hand.</p></div></aside>
     </main>
   );
+}
+
+function oauthErrorMessage(result?: string): string | null {
+  switch (result) {
+    case "cancelled": return "Google sign-in was cancelled.";
+    case "invalid_callback": return "Google returned an invalid authentication response. Please try again.";
+    case "account_conflict": return "This Google email already has a Projexa account. Sign in with your password, then link Google from account settings.";
+    case "callback_failed": return "Google sign-in could not be completed. Please try again.";
+    default: return null;
+  }
 }

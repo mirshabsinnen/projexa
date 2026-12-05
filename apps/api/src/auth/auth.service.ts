@@ -146,6 +146,17 @@ export class AuthService {
     });
   }
 
+  async reauthenticate(context: AuthenticatedContext, password: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: context.user.id } });
+    if (!user?.passwordHash || !(await this.passwordHashes.verify(user.passwordHash, password))) {
+      throw this.invalidCredentials();
+    }
+    await this.prisma.session.updateMany({
+      where: { id: context.sessionId, userId: context.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      data: { authenticatedAt: new Date() },
+    });
+  }
+
   private invalidCredentials(): UnauthorizedException {
     return new UnauthorizedException({
       code: 'INVALID_CREDENTIALS',

@@ -37,6 +37,7 @@
     "cookie": "2.0.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
+    "openid-client": "^6.9.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"

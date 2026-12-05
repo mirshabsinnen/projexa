@@ -5,6 +5,9 @@ describe('CsrfService', () => {
     webOrigin: 'http://localhost:3000',
     csrfSigningKey: 'a'.repeat(32),
     sessionLifetimeSeconds: 2_592_000,
+    isProduction: false,
+    secureCookies: false,
+    oauth: { enabled: false },
   });
 
   it('validates an anonymous token against its bootstrap binding', () => {
@@ -19,7 +22,8 @@ describe('CsrfService', () => {
     const token = service.issue('session', 'session-id', 1800);
     const [payload, signature] = token.split('.');
 
-    expect(service.validate(`${payload}.${signature.slice(0, -1)}x`, 'session', 'session-id')).toBe(false);
+    const replacement = signature.at(-1) === 'a' ? 'b' : 'a';
+    expect(service.validate(`${payload}.${signature.slice(0, -1)}${replacement}`, 'session', 'session-id')).toBe(false);
     expect(service.validate('not-a-token', 'session', 'session-id')).toBe(false);
     expect(service.validate('', 'session', 'session-id')).toBe(false);
   });

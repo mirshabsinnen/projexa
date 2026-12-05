@@ -55,6 +55,22 @@ body {
 .nav-brand { display: flex; align-items: center; gap: 10px; color: var(--deep); font-size: 1.1rem; font-weight: 800; letter-spacing: -0.03em; }
 .text-button { border: 0; background: transparent; color: var(--accent-dark); cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: 700; }
 .text-button:disabled { cursor: wait; opacity: 0.55; }
+.nav-actions { display: flex; align-items: center; gap: 22px; }
+.google-button { min-height: 48px; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--deep); cursor: pointer; font: inherit; font-weight: 700; }
+.google-button:hover:not(:disabled) { border-color: #aabdb5; background: #fbfcfa; }
+.google-button:disabled { cursor: wait; opacity: 0.6; }
+.oauth-option { max-width: 390px; margin-top: 30px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 -18px; color: var(--muted); font-size: .78rem; }
+.auth-divider::before, .auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+.settings-content { width: min(100% - 48px, 860px); margin: 0 auto; padding: clamp(64px, 10vw, 130px) 0; }
+.settings-content h1 { margin: 16px 0 12px; color: var(--deep); font-size: clamp(2.6rem, 6vw, 5rem); font-weight: 500; letter-spacing: -.07em; line-height: .95; }
+.settings-card { max-width: 680px; margin-top: 56px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.68); padding: 30px; }
+.settings-card h2 { margin: 0 0 18px; color: var(--deep); font-size: 1.25rem; }
+.account-row { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding: 18px 0; font-weight: 700; }
+.muted-text { color: var(--muted); line-height: 1.5; }
+.settings-button { width: 100%; margin-top: 14px; }
+.reauth-row { display: flex; gap: 10px; }
+.reauth-row input { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: inherit; }
 .dashboard-content { width: min(100% - 48px, 1040px); margin: 0 auto; padding: clamp(64px, 10vw, 130px) 0; }
 .dashboard-content h1 { max-width: 720px; margin: 16px 0 12px; color: var(--deep); font-size: clamp(2.6rem, 6vw, 5.5rem); font-weight: 500; letter-spacing: -0.07em; line-height: 0.95; }
 .empty-state { display: grid; max-width: 680px; margin-top: 64px; border: 1px dashed #b7c9c0; border-radius: 18px; background: rgba(255,255,255,0.52); padding: 48px; }

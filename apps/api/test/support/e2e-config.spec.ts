@@ -17,6 +17,9 @@ describe('e2e test auth configuration', () => {
       webOrigin: TEST_WEB_ORIGIN,
       csrfSigningKey: TEST_CSRF_SIGNING_KEY,
       sessionLifetimeSeconds: 30 * 24 * 60 * 60,
+      isProduction: false,
+      secureCookies: false,
+      oauth: { enabled: false },
     });
   });
 });
