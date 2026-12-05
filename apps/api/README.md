@@ -124,3 +124,25 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+# Google OAuth local setup
+
+Google authentication is disabled unless `GOOGLE_OAUTH_ENABLED=true`. When enabled, configure the backend only (never `NEXT_PUBLIC_*`) with:
+
+```text
+GOOGLE_OAUTH_CLIENT_ID=<Google web application client ID>
+GOOGLE_OAUTH_CLIENT_SECRET=<Google client secret>
+GOOGLE_OAUTH_REDIRECT_URI=http://localhost:3001/api/v1/auth/google/callback
+OAUTH_ENCRYPTION_KEY=<canonical Base64 encoding of 32 random bytes>
+```
+
+In Google Cloud Console, create or select a project, configure the OAuth consent screen (or Google Auth Platform branding), add the local developer account as a test user, and create an OAuth client of type **Web application**. Add exactly `http://localhost:3001/api/v1/auth/google/callback` as an authorized redirect URI. The backend redirect flow does not require an authorized JavaScript origin. Request only `openid`, `email`, and `profile`.
+
+Generate a local encryption key without putting it in source control:
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+Use HTTPS and an HTTPS callback URI in production. Keep the encryption key independent from the CSRF signing key. Rotating it invalidates outstanding short-lived OAuth transactions unless a future key-ring strategy is introduced.

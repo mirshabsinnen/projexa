@@ -32,11 +32,21 @@ enum TaskPriority {
   URGENT
 }
 
+enum AuthProvider {
+  GOOGLE
+}
+
+enum OAuthIntent {
+  SIGN_IN
+  LINK
+}
+
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique @db.VarChar(320)
-  passwordHash String   @map("password_hash") @db.VarChar(255)
-  displayName  String   @map("display_name") @db.VarChar(100)
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique @db.VarChar(320)
+  passwordHash    String?   @map("password_hash") @db.VarChar(255)
+  displayName     String    @map("display_name") @db.VarChar(100)
+  emailVerifiedAt DateTime? @map("email_verified_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -45,6 +55,7 @@ model User {
   assignedTasks Task[]
   authoredComments Comment[]
   sessions        Session[]
+  authAccounts    AuthAccount[]
 
   @@map("users")
 }
@@ -140,10 +151,48 @@ model Session {
   createdAt DateTime @default(now()) @map("created_at")
   lastSeenAt DateTime @default(now()) @map("last_seen_at")
   revokedAt DateTime? @map("revoked_at")
+  authenticatedAt DateTime? @map("authenticated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oauthTransactions OAuthTransaction[] @relation("OAuthTransactionInitiatingSession")
 
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+model AuthAccount {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  provider          AuthProvider
+  providerAccountId String       @map("provider_account_id") @db.VarChar(255)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("auth_accounts")
+}
+
+model OAuthTransaction {
+  id                     String      @id @default(uuid()) @db.Uuid
+  provider               AuthProvider
+  intent                 OAuthIntent
+  stateHash              String      @unique @map("state_hash") @db.VarChar(64)
+  nonceHash              String      @map("nonce_hash") @db.VarChar(64)
+  browserBindingHash     String      @map("browser_binding_hash") @db.VarChar(64)
+  codeVerifierCiphertext String      @map("code_verifier_ciphertext") @db.Text
+  initiatingSessionId    String?     @map("initiating_session_id") @db.Uuid
+  expiresAt              DateTime    @map("expires_at")
+  consumedAt             DateTime?   @map("consumed_at")
+  createdAt              DateTime    @default(now()) @map("created_at")
+
+  initiatingSession Session? @relation("OAuthTransactionInitiatingSession", fields: [initiatingSessionId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([initiatingSessionId])
+  @@map("oauth_transactions")
 }
