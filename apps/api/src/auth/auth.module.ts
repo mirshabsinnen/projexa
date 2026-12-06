@@ -11,6 +11,7 @@ import { OAuthBrowserBindingService } from './oauth-browser-binding.service.js';
 import { OAuthTransactionService } from './oauth-transaction.service.js';
 import { GoogleOAuthService } from './google-oauth.service.js';
 import { OAuthRateLimitService } from './oauth-rate-limit.service.js';
+import { AuthGuard } from './auth.guard.js';
 
 @Module({
   imports: [PrismaModule],
@@ -29,7 +30,8 @@ import { OAuthRateLimitService } from './oauth-rate-limit.service.js';
     OAuthTransactionService,
     GoogleOAuthService,
     OAuthRateLimitService,
+    AuthGuard,
   ],
-  exports: [AUTH_CONFIG, PasswordHashService, SessionTokenService, OAuthCryptoService, OAuthBrowserBindingService, OAuthTransactionService, GoogleOAuthService],
+  exports: [AUTH_CONFIG, AuthService, CsrfService, AuthGuard, PasswordHashService, SessionTokenService, OAuthCryptoService, OAuthBrowserBindingService, OAuthTransactionService, GoogleOAuthService],
 })
 export class AuthModule {}

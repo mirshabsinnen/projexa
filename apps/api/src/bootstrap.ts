@@ -18,7 +18,7 @@ export async function createApplication() {
       callback(null, isAllowedOrigin(requestOrigin, authConfig.webOrigin));
     },
     credentials: true,
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
   });
   app.useGlobalPipes(

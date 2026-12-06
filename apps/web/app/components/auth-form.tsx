@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { useEffect } from "react";
-import { AuthApiError, beginGoogleSignIn, getAuthCapabilities, register, signIn } from "../lib/auth-api";
+import { AuthApiError, beginGoogleSignIn, getAuthCapabilities, getCurrentUser, register, signIn } from "../lib/auth-api";
 
 type AuthMode = "register" | "sign-in";
 
@@ -17,12 +17,25 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(() => oauthErrorMessage(searchParams.get("oauth") ?? undefined));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   useEffect(() => {
     getAuthCapabilities().then(({ googleOAuthEnabled }) => setGoogleEnabled(googleOAuthEnabled)).catch(() => setGoogleEnabled(false));
   }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+    getCurrentUser()
+      .then(() => {
+        if (isCurrent) router.replace("/dashboard");
+      })
+      .catch(() => {
+        if (isCurrent) setIsCheckingSession(false);
+      });
+    return () => { isCurrent = false; };
+  }, [router]);
 
   async function handleGoogle() {
     setError(null);
@@ -41,6 +54,15 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       router.push("/dashboard");
       router.refresh();
     } catch (caughtError) {
+      if (caughtError instanceof AuthApiError && caughtError.code === "ALREADY_AUTHENTICATED") {
+        try {
+          await getCurrentUser();
+          router.replace("/dashboard");
+          return;
+        } catch {
+          // The session may have expired between the rejected mutation and this check.
+        }
+      }
       setError(caughtError instanceof AuthApiError || caughtError instanceof Error ? caughtError.message : "We could not complete that request. Please try again.");
     } finally {
       setIsSubmitting(false);
@@ -55,13 +77,13 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         <h1 id="auth-title">{isRegister ? "Make space for progress." : "Welcome back."}</h1>
         <p className="auth-intro">{isRegister ? "Create your account and bring the next idea into focus." : "Sign in to pick up where your team left off."}</p>
         {googleEnabled && <div className="oauth-option"><button className="google-button" type="button" onClick={handleGoogle} disabled={isSubmitting || isGoogleLoading}>{isGoogleLoading ? "Opening Googleâ€¦" : "Continue with Google"}</button><div className="auth-divider"><span>or use email</span></div></div>}
-        <form className="auth-form" onSubmit={handleSubmit}>
+        {isCheckingSession ? <p className="loading-message">Checking your session…</p> : <form className="auth-form" onSubmit={handleSubmit}>
           {isRegister && <label><span>Display name</span><input name="displayName" autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required disabled={isSubmitting} /></label>}
           <label><span>Email address</span><input name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={isSubmitting} /></label>
           <label><span>Password</span><input name="password" type="password" autoComplete={isRegister ? "new-password" : "current-password"} minLength={isRegister ? 12 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required disabled={isSubmitting} />{isRegister && <small>Use at least 12 characters.</small>}</label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="primary-button" type="submit" disabled={isSubmitting}>{isSubmitting ? "Working…" : isRegister ? "Create account" : "Sign in"}</button>
-        </form>
+        </form>}
         <p className="auth-switch">{isRegister ? "Already have an account?" : "New to Projexa?"}{" "}<Link href={isRegister ? "/sign-in" : "/register"}>{isRegister ? "Sign in" : "Create an account"}</Link></p>
       </section>
       <aside className="auth-aside" aria-label="Product introduction"><div className="orb orb-one" /><div className="orb orb-two" /><div className="aside-content"><p className="eyebrow">ONE CLEAR PLACE</p><h2>Turn scattered work into shared momentum.</h2><p>Projexa keeps the people, priorities, and progress that matter close at hand.</p></div></aside>
