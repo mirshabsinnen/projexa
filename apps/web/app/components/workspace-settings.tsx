@@ -1,0 +1,15 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { apiErrorMessage, getWorkspace, getWorkspaceMembers, leaveWorkspace, transferWorkspaceOwnership, updateWorkspace, type WorkspaceMember, type WorkspaceSummary } from "../lib/auth-api";
+
+export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
+  const router = useRouter(); const [workspace, setWorkspace] = useState<WorkspaceSummary | null>(null); const [members, setMembers] = useState<WorkspaceMember[]>([]); const [name, setName] = useState(""); const [message, setMessage] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
+  useEffect(() => { Promise.all([getWorkspace(workspaceId), getWorkspaceMembers(workspaceId)]).then(([item, rows]) => { setWorkspace(item); setName(item.name); setMembers(rows); }).catch(() => setError("We could not load workspace settings.")); }, [workspaceId]);
+  if (!workspace) return <p className="loading-message">Loading settings…</p>;
+  async function save(event: React.FormEvent) { event.preventDefault(); setError(null); setMessage(null); try { setWorkspace(await updateWorkspace(workspaceId, name)); setMessage("Workspace settings saved."); } catch (error) { setError(apiErrorMessage(error, "We could not update this workspace.")); } }
+  async function transfer(event: React.ChangeEvent<HTMLSelectElement>) { if (!event.target.value) return; setError(null); setMessage(null); try { await transferWorkspaceOwnership(workspaceId, event.target.value); setMessage("Ownership transferred. Refreshing workspace access…"); window.location.reload(); } catch (error) { setError(apiErrorMessage(error, "Ownership could not be transferred.")); } }
+  async function leave() { if (!window.confirm("Leave this workspace?")) return; setError(null); setMessage(null); try { await leaveWorkspace(workspaceId); router.replace('/dashboard'); router.refresh(); } catch (error) { setError(apiErrorMessage(error, "You cannot leave this workspace.")); } }
+  return <section className="workspace-section"><p className="eyebrow">WORKSPACE SETTINGS</p><h1>{workspace.name}</h1><form className="settings-form" onSubmit={save}><label><span>Workspace name</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required /></label><button className="primary-button" type="submit" disabled={workspace.role === 'MEMBER'}>Save changes</button></form>{workspace.role === 'OWNER' && <label className="settings-control"><span>Transfer ownership</span><select defaultValue="" onChange={transfer}><option value="">Select a member…</option>{members.filter((member) => member.role !== 'OWNER').map((member) => <option key={member.id} value={member.id}>{member.displayName} ({member.role})</option>)}</select></label>}{workspace.role !== 'OWNER' && <button className="text-button danger" type="button" onClick={leave}>Leave workspace</button>}{message && <p className="success-message" role="status">{message}</p>}{error && <p className="form-error" role="alert">{error}</p>}</section>;
+}

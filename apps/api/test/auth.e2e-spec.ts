@@ -230,12 +230,22 @@ describe('authentication (PostgreSQL e2e)', () => {
 
   it('allows the configured origin in CORS preflight', async () => {
     const allowed = await request(getApp().getHttpServer())
-      .options(`${API_PREFIX}/auth/sign-in`)
+      .options(`${API_PREFIX}/workspaces/example`)
       .set('Origin', ORIGIN)
-      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Method', 'PATCH')
       .set('Access-Control-Request-Headers', 'content-type,x-csrf-token');
     expect(allowed.headers['access-control-allow-origin']).toBe(ORIGIN);
     expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+    expect(allowed.headers['access-control-allow-methods'].split(',').map((method: string) => method.trim())).toEqual(expect.arrayContaining(['PATCH', 'DELETE']));
+  });
+
+  it('allows DELETE preflight from the configured origin', async () => {
+    const allowed = await request(getApp().getHttpServer())
+      .options(`${API_PREFIX}/workspaces/example/members/example`)
+      .set('Origin', ORIGIN)
+      .set('Access-Control-Request-Method', 'DELETE');
+    expect(allowed.headers['access-control-allow-origin']).toBe(ORIGIN);
+    expect(allowed.headers['access-control-allow-methods'].split(',').map((method: string) => method.trim())).toContain('DELETE');
   });
 
   it('does not allow a disallowed origin in CORS preflight', async () => {
@@ -245,6 +255,17 @@ describe('authentication (PostgreSQL e2e)', () => {
       .set('Access-Control-Request-Method', 'POST');
     expect(rejected.headers['access-control-allow-origin']).toBeUndefined();
     expect(rejected.headers['access-control-allow-credentials']).toBeUndefined();
+  });
+
+  it('does not allow PATCH or DELETE preflight from a disallowed origin', async () => {
+    for (const method of ['PATCH', 'DELETE']) {
+      const rejected = await request(getApp().getHttpServer())
+        .options(`${API_PREFIX}/workspaces/example`)
+        .set('Origin', 'http://malicious.example')
+        .set('Access-Control-Request-Method', method);
+      expect(rejected.headers['access-control-allow-origin']).toBeUndefined();
+      expect(rejected.headers['access-control-allow-methods']).toBeUndefined();
+    }
   });
 
   it('rejects a valid mutation from a disallowed origin without creating a user', async () => {

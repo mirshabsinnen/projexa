@@ -1,5 +1,13 @@
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
-const API_PREFIX = `${API_BASE_URL}/api/v1/auth`;
+export const API_V1_BASE_URL = `${API_BASE_URL}/api/v1`;
+const AUTH_API_PREFIX = `${API_V1_BASE_URL}/auth`;
+const WORKSPACE_API_PREFIX = `${API_V1_BASE_URL}/workspaces`;
+export type ApiResource = 'auth' | 'workspaces';
+
+export function buildApiUrl(resource: ApiResource, path = ''): string {
+  const prefix = resource === 'auth' ? AUTH_API_PREFIX : WORKSPACE_API_PREFIX;
+  return `${prefix}${path}`;
+}
 
 export interface SafeUser {
   id: string;
@@ -18,9 +26,19 @@ interface AuthResponse {
 
 export interface GoogleCapabilityResponse { googleOAuthEnabled: boolean }
 export interface LinkedAccount { id: string; provider: 'GOOGLE' }
+export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+export interface WorkspaceSummary { id: string; name: string; role: WorkspaceRole; createdAt: string; updatedAt: string }
+export interface WorkspaceMember { id: string; email: string; displayName: string; role: WorkspaceRole; joinedAt: string }
 
 interface ApiErrorBody {
   code?: string;
+}
+
+export class ApiResponseFormatError extends Error {
+  constructor() {
+    super('The server returned an invalid response.');
+    this.name = 'ApiResponseFormatError';
+  }
 }
 
 export class AuthApiError extends Error {
@@ -35,10 +53,40 @@ export class AuthApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof AuthApiError)) return fallback;
+  switch (error.code) {
+    case 'FORBIDDEN': return 'You do not have permission for this workspace operation.';
+    case 'CSRF_VALIDATION_FAILED': return 'This request could not be verified. Refresh the page and try again.';
+    case 'CSRF_TOKEN_EXPIRED': return 'Your security token expired. Refresh the page and try again.';
+    case 'WORKSPACE_NOT_FOUND': return 'Workspace not found or access was removed.';
+    case 'MEMBERSHIP_EXISTS': return 'That user is already a workspace member.';
+    case 'INVALID_INPUT': return 'Check the highlighted details and try again.';
+    default: return fallback;
+  }
+}
+
+export async function parseApiResponse<T>(response: Response, allowEmpty: boolean): Promise<T> {
+  if (response.status === 204) {
+    if (allowEmpty) return undefined as T;
+    throw new ApiResponseFormatError();
+  }
+  const body = await response.text();
+  if (!body.trim()) {
+    if (allowEmpty) return undefined as T;
+    throw new ApiResponseFormatError();
+  }
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    throw new ApiResponseFormatError();
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}, resource: ApiResource = 'auth', allowEmpty = false): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_PREFIX}${path}`, {
+    response = await fetch(buildApiUrl(resource, path), {
       ...init,
       credentials: "include",
       headers: { Accept: "application/json", ...init.headers },
@@ -58,8 +106,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new AuthApiError(response.status, body);
   }
 
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return parseApiResponse<T>(response, allowEmpty);
+}
+
+async function workspaceRequest<T>(path: string, init: RequestInit = {}, allowEmpty = false): Promise<T> {
+  return request<T>(path, init, 'workspaces', allowEmpty);
 }
 
 export function getCsrfToken(): Promise<CsrfResponse> {
@@ -94,12 +145,12 @@ export async function unlinkGoogle(accountId: string): Promise<void> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({ accountId }),
-  });
+  }, 'auth', true);
 }
 
 export async function reauthenticate(password: string): Promise<void> {
   const { csrfToken } = await getCsrfToken();
-  await request('/reauthenticate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ password }) });
+  await request('/reauthenticate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ password }) }, 'auth', true);
 }
 
 export async function register(input: { email: string; password: string; displayName: string }): Promise<SafeUser> {
@@ -126,13 +177,24 @@ export function getCurrentUser(): Promise<{ user: SafeUser }> {
   return request<{ user: SafeUser }>("/me");
 }
 
+export function getWorkspaces(): Promise<WorkspaceSummary[]> { return workspaceRequest<WorkspaceSummary[]>(''); }
+export function getWorkspace(workspaceId: string): Promise<WorkspaceSummary> { return workspaceRequest<WorkspaceSummary>(`/${workspaceId}`); }
+export function getWorkspaceMembers(workspaceId: string): Promise<WorkspaceMember[]> { return workspaceRequest<WorkspaceMember[]>(`/${workspaceId}/members`); }
+export async function createWorkspace(name: string): Promise<WorkspaceSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<WorkspaceSummary>('', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ name }) }); }
+export async function updateWorkspace(workspaceId: string, name: string): Promise<WorkspaceSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<WorkspaceSummary>(`/${workspaceId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ name }) }); }
+export async function addWorkspaceMember(workspaceId: string, email: string): Promise<WorkspaceMember> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<WorkspaceMember>(`/${workspaceId}/members`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ email }) }); }
+export async function changeWorkspaceMemberRole(workspaceId: string, memberId: string, role: WorkspaceRole): Promise<WorkspaceMember> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<WorkspaceMember>(`/${workspaceId}/members/${memberId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ role }) }); }
+export async function removeWorkspaceMember(workspaceId: string, memberId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/members/${memberId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
+export async function transferWorkspaceOwnership(workspaceId: string, memberId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/transfer-ownership`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ memberId }) }); }
+export async function leaveWorkspace(workspaceId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/leave`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
+
 export async function signOut(): Promise<void> {
   const { csrfToken } = await getCsrfToken();
   await request<void>("/sign-out", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
     body: "{}",
-  });
+  }, 'auth', true);
 }
 
 function errorMessage(code: string): string {

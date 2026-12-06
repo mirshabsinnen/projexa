@@ -22,8 +22,8 @@ describe('CsrfService', () => {
     const token = service.issue('session', 'session-id', 1800);
     const [payload, signature] = token.split('.');
 
-    const replacement = signature.at(-1) === 'a' ? 'b' : 'a';
-    expect(service.validate(`${payload}.${signature.slice(0, -1)}${replacement}`, 'session', 'session-id')).toBe(false);
+    const replacement = signature[0] === 'A' ? 'B' : 'A';
+    expect(service.validate(`${payload}.${replacement}${signature.slice(1)}`, 'session', 'session-id')).toBe(false);
     expect(service.validate('not-a-token', 'session', 'session-id')).toBe(false);
     expect(service.validate('', 'session', 'session-id')).toBe(false);
   });

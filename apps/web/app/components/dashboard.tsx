@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getCurrentUser, SafeUser, signOut } from "../lib/auth-api";
+import { WorkspaceDashboard } from "./workspace-dashboard";
 
 export function Dashboard() {
   const router = useRouter();
@@ -43,7 +44,7 @@ export function Dashboard() {
   return (
     <main className="dashboard-page">
       <nav className="dashboard-nav" aria-label="Main navigation"><div className="nav-brand"><span className="brand-mark small" aria-hidden="true">P</span> Projexa</div><div className="nav-actions"><Link className="text-button" href="/settings">Account settings</Link><button className="text-button" type="button" onClick={handleSignOut} disabled={isSigningOut}>{isSigningOut ? "Signing out…" : "Sign out"}</button></div></nav>
-      <section className="dashboard-content" aria-labelledby="dashboard-title"><p className="eyebrow">YOUR SPACE</p><h1 id="dashboard-title">Good to see you, {user.displayName}.</h1><p className="dashboard-intro">Your workspace is ready when you are.</p><div className="empty-state"><div className="empty-icon" aria-hidden="true">✦</div><h2>Nothing here yet</h2><p>Projects and team spaces will appear here as you build them.</p></div>{error && <p className="form-error" role="alert">{error}</p>}</section>
+      <section className="dashboard-content" aria-labelledby="dashboard-title"><p className="eyebrow">YOUR SPACE</p><h1 id="dashboard-title">Good to see you, {user.displayName}.</h1><WorkspaceDashboard />{error && <p className="form-error" role="alert">{error}</p>}</section>
     </main>
   );
 }
