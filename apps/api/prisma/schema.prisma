@@ -32,6 +32,13 @@ enum TaskPriority {
   URGENT
 }
 
+enum ProjectStatus {
+  PLANNING
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+}
+
 enum AuthProvider {
   GOOGLE
 }
@@ -91,6 +98,8 @@ model Project {
   workspaceId String   @map("workspace_id") @db.Uuid
   name        String   @db.VarChar(120)
   description String?  @db.Text
+  status      ProjectStatus @default(PLANNING)
+  archivedAt  DateTime? @map("archived_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

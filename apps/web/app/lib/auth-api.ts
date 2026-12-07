@@ -29,6 +29,9 @@ export interface LinkedAccount { id: string; provider: 'GOOGLE' }
 export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'MEMBER';
 export interface WorkspaceSummary { id: string; name: string; role: WorkspaceRole; createdAt: string; updatedAt: string }
 export interface WorkspaceMember { id: string; email: string; displayName: string; role: WorkspaceRole; joinedAt: string }
+export type ProjectStatus = 'PLANNING' | 'IN_PROGRESS' | 'ON_HOLD' | 'COMPLETED';
+export interface ProjectSummary { id: string; workspaceId: string; name: string; description: string | null; status: ProjectStatus; archivedAt: string | null; createdAt: string; updatedAt: string }
+export interface ProjectListResponse { items: ProjectSummary[]; page: number; pageSize: number; total: number; totalPages: number }
 
 interface ApiErrorBody {
   code?: string;
@@ -187,6 +190,17 @@ export async function changeWorkspaceMemberRole(workspaceId: string, memberId: s
 export async function removeWorkspaceMember(workspaceId: string, memberId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/members/${memberId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
 export async function transferWorkspaceOwnership(workspaceId: string, memberId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/transfer-ownership`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ memberId }) }); }
 export async function leaveWorkspace(workspaceId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/leave`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
+
+export function getProjects(workspaceId: string, query: { search?: string; page?: number; pageSize?: number; sortBy?: 'name' | 'createdAt' | 'updatedAt'; sortOrder?: 'asc' | 'desc'; status?: ProjectStatus; archived?: 'active' | 'archived' | 'all' } = {}): Promise<ProjectListResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value));
+  return workspaceRequest<ProjectListResponse>(`/${workspaceId}/projects${params.size ? `?${params.toString()}` : ''}`);
+}
+export function getProject(workspaceId: string, projectId: string): Promise<ProjectSummary> { return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}`); }
+export async function createProject(workspaceId: string, input: { name: string; description?: string; status?: ProjectStatus }): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
+export async function updateProject(workspaceId: string, projectId: string, input: { name?: string; description?: string | null; status?: ProjectStatus }): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
+export async function archiveProject(workspaceId: string, projectId: string): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }); }
+export async function restoreProject(workspaceId: string, projectId: string): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }); }
 
 export async function signOut(): Promise<void> {
   const { csrfToken } = await getCsrfToken();

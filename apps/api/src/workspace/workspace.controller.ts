@@ -1,18 +1,18 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { WorkspaceRole } from '../../generated/prisma/enums.js';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard.js';
-import { AuthService } from '../auth/auth.service.js';
 import { CsrfService } from '../auth/csrf.service.js';
 import { AUTH_CONFIG } from '../auth/auth.config.js';
 import type { AuthConfig } from '../auth/auth.config.js';
+import { validateJsonMutation } from '../auth/mutation-security.js';
 import { Inject } from '@nestjs/common';
 import { WorkspaceService } from './workspace.service.js';
 
 @Controller('workspaces')
 @UseGuards(AuthGuard)
 export class WorkspaceController {
-  constructor(private readonly workspaces: WorkspaceService, private readonly auth: AuthService, private readonly csrf: CsrfService, @Inject(AUTH_CONFIG) private readonly config: AuthConfig) {}
+  constructor(private readonly workspaces: WorkspaceService, private readonly csrf: CsrfService, @Inject(AUTH_CONFIG) private readonly config: AuthConfig) {}
 
   @Post()
   async create(@Req() request: AuthenticatedRequest, @Body() body: { name?: string }, @Headers('origin') origin?: string, @Headers('x-csrf-token') token?: string) {
@@ -40,9 +40,7 @@ export class WorkspaceController {
   async leave(@Req() request: AuthenticatedRequest, @Param('workspaceId') id: string, @Headers('origin') origin?: string, @Headers('x-csrf-token') token?: string) { validId(id); this.mutation(request, origin, token); await this.workspaces.leave(request.auth, id); }
 
   private mutation(request: Request, origin: string | undefined, token: string | undefined) {
-    if (origin !== this.config.webOrigin) throw new ForbiddenException({ code: 'CSRF_VALIDATION_FAILED', message: 'CSRF validation failed' });
-    const contentType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
-    if (contentType !== 'application/json' || !token || !this.csrf.validate(token, 'session', (request as AuthenticatedRequest).auth.sessionId)) throw new ForbiddenException({ code: 'CSRF_TOKEN_EXPIRED', message: 'CSRF token expired or invalid' });
+    validateJsonMutation(request, origin, token, this.config, this.csrf, (request as AuthenticatedRequest).auth.sessionId);
   }
 }
 
