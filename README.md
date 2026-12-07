@@ -2,7 +2,7 @@
 
 ## Workspace-centered project management for collaborative teams
 
-Projexa is a full-stack project management and team collaboration platform built as a production-oriented software engineering portfolio project. The current product slice provides secure email/password access and multi-workspace collaboration with backend-enforced role-based access control. Projects, tasks, Kanban workflows, comments, and real-time collaboration are planned next.
+Projexa is a full-stack project management and team collaboration platform built as a production-oriented software engineering portfolio project. The current product slice provides secure email/password access, multi-workspace collaboration with backend-enforced role-based access control, and workspace-scoped project metadata management. Tasks, Kanban workflows, comments, and real-time collaboration remain planned.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs)](https://nestjs.com/)
@@ -51,6 +51,7 @@ Projexa is designed around a workspace boundary: users belong to workspaces, rol
 - Backend-enforced role changes, member removal, ownership transfer, and workspace departure.
 - Atomic initial ownership and ownership transfer with last-owner protection.
 - Workspace-level data isolation.
+- Workspace-scoped project creation, listing, search, sorting, pagination, retrieval, and metadata editing.
 - Responsive Next.js authentication and workspace interfaces.
 - Unit, API, regression, and isolated PostgreSQL integration-test infrastructure.
 
@@ -58,7 +59,7 @@ Google OAuth code and its database foundation are present, but Google authentica
 
 ### Planned
 
-- Project management.
+- Project status management, active/archived views, and archive/restore workflows.
 - Task assignment, priority, status, filtering, and comments.
 - Kanban boards.
 - Real-time collaboration using Socket.IO.
@@ -93,6 +94,7 @@ flowchart LR
     API[NestJS REST API<br/>/api/v1]
     Auth[Authentication and sessions]
     Workspace[Workspace management<br/>and RBAC]
+    Projects[Project metadata<br/>and workspace-scoped queries]
     Prisma[Prisma 7.10.1]
     DB[(PostgreSQL 17)]
 
@@ -100,6 +102,7 @@ flowchart LR
     Web -->|Credentialed REST + CSRF + exact Origin| API
     API --> Auth
     API --> Workspace
+    API --> Projects
     Auth --> Prisma
     Workspace --> Prisma
     Prisma --> DB
@@ -212,7 +215,7 @@ erDiagram
     }
 ```
 
-Important constraints include unique memberships per user/workspace, unique external identities, unique session-token hashes, unique OAuth state hashes, foreign keys, workspace/project/task relationships, nullable task assignees with SetNull behavior, and OAuth SIGN_IN/LINK session-binding checks. Projects and tasks are modeled now; their application workflows are planned. The repository contains seven migrations in [apps/api/prisma/migrations](./apps/api/prisma/migrations).
+Important constraints include unique memberships per user/workspace, unique external identities, unique session-token hashes, unique OAuth state hashes, foreign keys, workspace/project/task relationships, nullable task assignees with SetNull behavior, and OAuth SIGN_IN/LINK session-binding checks. Projects now persist status and nullable archival timestamps in the eighth additive migration. The repository contains eight migrations in [apps/api/prisma/migrations](./apps/api/prisma/migrations).
 
 ## Authentication and security
 
@@ -356,6 +359,19 @@ Google initiation and callback routes exist but are intentionally unavailable wh
 | DELETE | /api/v1/workspaces/:workspaceId/members/:memberId | Remove eligible member; 204 | Eligible OWNER or ADMIN |
 | POST | /api/v1/workspaces/:workspaceId/transfer-ownership | Transfer to existing member | OWNER |
 | POST | /api/v1/workspaces/:workspaceId/leave | Leave; 204 | ADMIN or MEMBER |
+
+### Projects
+
+| Method | Path | Description | Authorization |
+| --- | --- | --- | --- |
+| POST | /api/v1/workspaces/:workspaceId/projects | Create a project | OWNER or ADMIN |
+| GET | /api/v1/workspaces/:workspaceId/projects | List/search/sort/paginate projects | Workspace member |
+| GET | /api/v1/workspaces/:workspaceId/projects/:projectId | Retrieve a project | Workspace member |
+| PATCH | /api/v1/workspaces/:workspaceId/projects/:projectId | Edit project name/description | OWNER or ADMIN |
+| POST | /api/v1/workspaces/:workspaceId/projects/:projectId/archive | Archive a project | OWNER or ADMIN |
+| POST | /api/v1/workspaces/:workspaceId/projects/:projectId/restore | Restore a project | OWNER or ADMIN |
+
+Project creation and editing support `PLANNING`, `IN_PROGRESS`, `ON_HOLD`, and `COMPLETED`. Active listings exclude archived projects by default; archived listings are explicit.
 
 Project, task, comment, and analytics endpoints are not implemented.
 
