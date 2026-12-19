@@ -11,6 +11,7 @@ import { AUTH_CONFIG } from './auth.config.js';
 import type { AuthConfig } from './auth.config.js';
 import { PasswordHashService } from './password-hash.service.js';
 import { hashSessionToken, SessionTokenService } from './session-token.service.js';
+import { notifySessionRevoked } from '../realtime/realtime-invalidation.js';
 
 export const SESSION_COOKIE = 'projexa_session';
 export const CSRF_EXPIRY_CODE = 'CSRF_TOKEN_EXPIRED';
@@ -140,10 +141,11 @@ export class AuthService {
   }
 
   async signOut(context: AuthenticatedContext): Promise<void> {
-    await this.prisma.session.updateMany({
+    const result = await this.prisma.session.updateMany({
       where: { id: context.sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (result.count === 1) notifySessionRevoked(context.sessionId);
   }
 
   async reauthenticate(context: AuthenticatedContext, password: string): Promise<void> {

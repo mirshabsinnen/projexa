@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, ProjectStatus, WorkspaceRole } from '../../generated/prisma/client.js';
 import type { AuthenticatedContext } from '../auth/auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeEventService } from '../realtime/realtime-event.service.js';
 
 const projectSelect = { id: true, workspaceId: true, name: true, description: true, status: true, archivedAt: true, createdAt: true, updatedAt: true } as const;
 const editableRoles = [WorkspaceRole.OWNER, WorkspaceRole.ADMIN];
@@ -20,12 +21,14 @@ export interface ProjectListQuery {
 
 @Injectable()
 export class ProjectService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly events: RealtimeEventService) {}
 
   async create(context: AuthenticatedContext, workspaceId: string, name: string, description?: string | null, status: ProjectStatus = ProjectStatus.PLANNING) {
     await this.requireRole(context, workspaceId, editableRoles);
     try {
-      return await this.prisma.project.create({ data: { workspaceId, name: name.trim(), description: description?.trim() || null, status }, select: projectSelect });
+      const project = await this.prisma.project.create({ data: { workspaceId, name: name.trim(), description: description?.trim() || null, status }, select: projectSelect });
+      this.events.publish('project.updated', { workspaceId, projectId: project.id });
+      return project;
     } catch (error) {
       this.rethrow(error, 'Project could not be created');
     }
@@ -64,7 +67,9 @@ export class ProjectService {
     if (existing.archivedAt) throw new ConflictException({ code: 'PROJECT_ARCHIVED', message: 'Archived projects must be restored before editing' });
     const result = await this.prisma.project.updateMany({ where: { id: projectId, workspaceId }, data: { ...(data.name === undefined ? {} : { name: data.name.trim() }), ...(data.description === undefined ? {} : { description: data.description?.trim() || null }), ...(data.status === undefined ? {} : { status: data.status }) } });
     if (result.count !== 1) throw notFound();
-    return this.get(context, workspaceId, projectId);
+    const project = await this.get(context, workspaceId, projectId);
+    this.events.publish('project.updated', { workspaceId, projectId });
+    return project;
   }
 
   async archive(context: AuthenticatedContext, workspaceId: string, projectId: string) {
@@ -75,7 +80,9 @@ export class ProjectService {
       if (!project) throw notFound();
       return project;
     }
-    return this.get(context, workspaceId, projectId);
+    const project = await this.get(context, workspaceId, projectId);
+    this.events.publish('project.archived', { workspaceId, projectId });
+    return project;
   }
 
   async restore(context: AuthenticatedContext, workspaceId: string, projectId: string) {
@@ -86,7 +93,9 @@ export class ProjectService {
       if (!project) throw notFound();
       return project;
     }
-    return this.get(context, workspaceId, projectId);
+    const project = await this.get(context, workspaceId, projectId);
+    this.events.publish('project.restored', { workspaceId, projectId });
+    return project;
   }
 
   private async requireMembership(context: AuthenticatedContext, workspaceId: string) {

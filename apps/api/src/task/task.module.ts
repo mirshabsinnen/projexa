@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { TaskController } from './task.controller.js';
 import { TaskService } from './task.service.js';
+import { RealtimeModule } from '../realtime/realtime.module.js';
 
-@Module({ imports: [PrismaModule, AuthModule], controllers: [TaskController], providers: [TaskService] })
+@Module({ imports: [PrismaModule, AuthModule, RealtimeModule], controllers: [TaskController], providers: [TaskService] })
 export class TaskModule {}
