@@ -9,3 +9,8 @@ export function projectRoute(workspaceId: string, projectId?: string): string {
   const base = `${workspaceRoute(workspaceId, 'projects')}`;
   return projectId ? `${base}/${encodeURIComponent(projectId)}` : base;
 }
+
+export function taskRoute(workspaceId: string, projectId: string, taskId?: string): string {
+  const base = `${projectRoute(workspaceId, projectId)}/tasks`;
+  return taskId ? `${base}/${encodeURIComponent(taskId)}` : base;
+}

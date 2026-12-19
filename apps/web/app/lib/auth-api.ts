@@ -32,6 +32,11 @@ export interface WorkspaceMember { id: string; email: string; displayName: strin
 export type ProjectStatus = 'PLANNING' | 'IN_PROGRESS' | 'ON_HOLD' | 'COMPLETED';
 export interface ProjectSummary { id: string; workspaceId: string; name: string; description: string | null; status: ProjectStatus; archivedAt: string | null; createdAt: string; updatedAt: string }
 export interface ProjectListResponse { items: ProjectSummary[]; page: number; pageSize: number; total: number; totalPages: number }
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export interface TaskSummary { id: string; projectId: string; creatorId: string | null; assigneeId: string | null; title: string; description: string | null; status: TaskStatus; priority: TaskPriority; dueDate: string | null; position: number; createdAt: string; updatedAt: string; creator: SafeUser | null; assignee: SafeUser | null }
+export interface TaskListResponse { items: TaskSummary[]; page: number; pageSize: number; total: number; totalPages: number }
+export interface TaskSummaryResponse { total: number; completed: number; remaining: number; completionPercentage: number; byStatus: Partial<Record<TaskStatus, number>> }
 
 interface ApiErrorBody {
   code?: string;
@@ -65,6 +70,9 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
     case 'WORKSPACE_NOT_FOUND': return 'Workspace not found or access was removed.';
     case 'MEMBERSHIP_EXISTS': return 'That user is already a workspace member.';
     case 'INVALID_INPUT': return 'Check the highlighted details and try again.';
+    case 'PROJECT_ARCHIVED': return 'Restore the project before changing its tasks.';
+    case 'INVALID_ASSIGNEE': return 'Choose a current member of this workspace.';
+    case 'TASK_CONFLICT': return 'This task changed concurrently. Refresh and try again.';
     default: return fallback;
   }
 }
@@ -201,6 +209,14 @@ export async function createProject(workspaceId: string, input: { name: string; 
 export async function updateProject(workspaceId: string, projectId: string, input: { name?: string; description?: string | null; status?: ProjectStatus }): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
 export async function archiveProject(workspaceId: string, projectId: string): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }); }
 export async function restoreProject(workspaceId: string, projectId: string): Promise<ProjectSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<ProjectSummary>(`/${workspaceId}/projects/${projectId}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }); }
+
+export function getTasks(workspaceId: string, projectId: string, query: { search?: string; status?: TaskStatus; priority?: TaskPriority; assigneeId?: string; page?: number; pageSize?: number; sortBy?: 'title' | 'createdAt' | 'updatedAt' | 'dueDate' | 'position'; sortOrder?: 'asc' | 'desc' } = {}): Promise<TaskListResponse> { const params = new URLSearchParams(); for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value)); return workspaceRequest<TaskListResponse>(`/${workspaceId}/projects/${projectId}/tasks${params.size ? `?${params.toString()}` : ''}`); }
+export function getTask(workspaceId: string, projectId: string, taskId: string): Promise<TaskSummary> { return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`); }
+export function getTaskSummary(workspaceId: string, projectId: string): Promise<TaskSummaryResponse> { return workspaceRequest<TaskSummaryResponse>(`/${workspaceId}/projects/${projectId}/tasks/summary`); }
+export async function createTask(workspaceId: string, projectId: string, input: { title: string; description?: string; status?: TaskStatus; priority?: TaskPriority; assigneeId?: string | null; dueDate?: string | null }): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
+export async function updateTask(workspaceId: string, projectId: string, taskId: string, input: Partial<{ title: string; description: string | null; status: TaskStatus; priority: TaskPriority; assigneeId: string | null; dueDate: string | null }>): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
+export async function deleteTask(workspaceId: string, projectId: string, taskId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
+export async function moveTask(workspaceId: string, projectId: string, taskId: string, input: { destinationStatus: TaskStatus; beforeTaskId?: string; afterTaskId?: string }): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}/move`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
 
 export async function signOut(): Promise<void> {
   const { csrfToken } = await getCsrfToken();

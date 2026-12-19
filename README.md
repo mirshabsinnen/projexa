@@ -2,7 +2,7 @@
 
 ## Workspace-centered project management for collaborative teams
 
-Projexa is a full-stack project management and team collaboration platform built as a production-oriented software engineering portfolio project. The current product slice provides secure email/password access, multi-workspace collaboration with backend-enforced role-based access control, and workspace-scoped project metadata management. Tasks, Kanban workflows, comments, and real-time collaboration remain planned.
+Projexa is a full-stack project management and team collaboration platform built as a production-oriented software engineering portfolio project. The current product slice provides secure email/password access, multi-workspace collaboration with backend-enforced role-based access control, workspace-scoped project lifecycle management, task management, and persistent Kanban ordering. Comments and real-time collaboration remain planned.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs)](https://nestjs.com/)
@@ -37,7 +37,7 @@ Projexa is a full-stack project management and team collaboration platform built
 
 Project work is often split across task lists, chat threads, documents, and ad-hoc access decisions. That fragmentation makes progress difficult to see, ownership ambiguous, and collaboration inconsistent.
 
-Projexa is designed around a workspace boundary: users belong to workspaces, roles belong to those memberships, and workspace-scoped operations are authorized on the server. The planned product will extend that foundation into projects, tasks, discussions, and progress views without moving authorization responsibility into the browser.
+Projexa is designed around a workspace boundary: users belong to workspaces, roles belong to those memberships, and workspace-scoped operations are authorized on the server. Projects and tasks extend that foundation without moving authorization responsibility into the browser; discussions and real-time collaboration remain future work.
 
 ## Current capabilities
 
@@ -52,6 +52,8 @@ Projexa is designed around a workspace boundary: users belong to workspaces, rol
 - Atomic initial ownership and ownership transfer with last-owner protection.
 - Workspace-level data isolation.
 - Workspace-scoped project creation, listing, search, sorting, pagination, retrieval, and metadata editing.
+- Workspace-scoped task creation, retrieval, editing, deletion, assignment, filtering, pagination, progress summaries, and persisted Kanban movement.
+- Task creator identity for new tasks, member-level creator/assignee authorization, and archived-project mutation protection.
 - Responsive Next.js authentication and workspace interfaces.
 - Unit, API, regression, and isolated PostgreSQL integration-test infrastructure.
 
@@ -59,9 +61,7 @@ Google OAuth code and its database foundation are present, but Google authentica
 
 ### Planned
 
-- Project status management, active/archived views, and archive/restore workflows.
-- Task assignment, priority, status, filtering, and comments.
-- Kanban boards.
+- Comments and discussions.
 - Real-time collaboration using Socket.IO.
 - Notifications, analytics, and richer dashboards.
 - Deployment and operational documentation.
@@ -119,14 +119,16 @@ Next.js is used for application routing and rendering. NestJS separates controll
 projexa/
 ├── apps/
 │   ├── api/
-│   │   ├── prisma/migrations/       # Seven intentional migrations
+│   │   ├── prisma/migrations/       # Nine intentional migrations
 │   │   ├── prisma/schema.prisma     # Relational model
 │   │   ├── src/auth/                # Sessions, CSRF, password, OAuth foundation
 │   │   ├── src/prisma/              # Prisma NestJS provider
 │   │   ├── src/workspace/           # Workspace controller/service/module
+│   │   ├── src/project/             # Project lifecycle controller/service/module
+│   │   ├── src/task/                # Task CRUD, RBAC and Kanban ordering
 │   │   └── test/                    # HTTP and PostgreSQL integration tests
 │   └── web/
-│       ├── app/components/           # Auth, dashboard, account, workspace UI
+│       ├── app/components/           # Auth, dashboard, workspace, project and task UI
 │       ├── app/lib/                  # API client and route helpers
 │       ├── app/workspaces/            # Dynamic workspace routes
 │       └── scripts/                  # Frontend regression scripts
@@ -153,6 +155,7 @@ erDiagram
     Workspace ||--o{ WorkspaceMembership : contains
     Workspace ||--o{ Project : contains
     Project ||--o{ Task : contains
+    User o|--o{ Task : creates
     User o|--o{ Task : assigned
     Task ||--o{ Comment : has
     User ||--o{ Comment : authors
@@ -183,9 +186,11 @@ erDiagram
     Task {
         uuid id PK
         uuid projectId FK
+        uuid creatorId nullable FK
         uuid assigneeId nullable FK
         TaskStatus status
         TaskPriority priority
+        int position
     }
     Comment {
         uuid id PK
@@ -215,7 +220,7 @@ erDiagram
     }
 ```
 
-Important constraints include unique memberships per user/workspace, unique external identities, unique session-token hashes, unique OAuth state hashes, foreign keys, workspace/project/task relationships, nullable task assignees with SetNull behavior, and OAuth SIGN_IN/LINK session-binding checks. Projects now persist status and nullable archival timestamps in the eighth additive migration. The repository contains eight migrations in [apps/api/prisma/migrations](./apps/api/prisma/migrations).
+Important constraints include unique memberships per user/workspace, unique external identities, unique session-token hashes, unique OAuth state hashes, foreign keys, workspace/project/task relationships, nullable task creators and assignees with SetNull behavior, and OAuth SIGN_IN/LINK session-binding checks. Projects persist status and nullable archival timestamps in the eighth migration. Tasks persist nullable creator identity and per-project/status ordering positions in the ninth migration. Historical tasks retain a null creator rather than receiving an invented identity. The repository contains nine migrations in [apps/api/prisma/migrations](./apps/api/prisma/migrations).
 
 ## Authentication and security
 
@@ -373,7 +378,21 @@ Google initiation and callback routes exist but are intentionally unavailable wh
 
 Project creation and editing support `PLANNING`, `IN_PROGRESS`, `ON_HOLD`, and `COMPLETED`. Active listings exclude archived projects by default; archived listings are explicit.
 
-Project, task, comment, and analytics endpoints are not implemented.
+### Tasks
+
+| Method | Path | Description | Authorization |
+| --- | --- | --- | --- |
+| POST | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks | Create a task with authenticated creator identity | Workspace member; archived projects rejected |
+| GET | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks | Search, filter, sort and paginate project tasks | Workspace member |
+| GET | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks/:taskId | Retrieve a task and safe creator/assignee data | Workspace member |
+| PATCH | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks/:taskId | Edit task metadata, status, due date or assignment | OWNER/ADMIN, or eligible creator/assignee MEMBER |
+| DELETE | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks/:taskId | Delete a task; returns 204 | OWNER or ADMIN |
+| PATCH | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks/:taskId/move | Move between status columns or reorder persistently | OWNER/ADMIN, or eligible creator/assignee MEMBER |
+| GET | /api/v1/workspaces/:workspaceId/projects/:projectId/tasks/summary | Return project-wide completion statistics | Workspace member |
+
+Task ordering is persisted by project, status and position. Movement validates same-project neighbors and updates positions transactionally. The frontend uses a server-authoritative refresh after successful drag-and-drop movement so the displayed order reflects the database.
+
+Comment and analytics endpoints are not implemented. See the [task management notes](./docs/task-management.md) for task permissions, ordering and archived-project behavior.
 
 ## Testing and quality
 
@@ -390,7 +409,7 @@ pnpm --filter web lint
 pnpm --filter web build
 ```
 
-The API unit suite covers password hashing, session tokens, CSRF, OAuth configuration, and cryptographic helpers. Regression scripts cover API empty-response parsing and workspace routes.
+The API unit suite covers password hashing, session tokens, CSRF, OAuth configuration, and cryptographic helpers. The PostgreSQL suites cover authentication, workspace RBAC, project lifecycle, task CRUD, creator/assignee authorization, archived-project restrictions and persistent Kanban ordering. Regression scripts cover API empty-response parsing and workspace routes. Test results are environment-dependent and are not claimed here as a permanent count.
 
 ### Isolated PostgreSQL integration tests
 
@@ -430,8 +449,8 @@ git diff --check
 - [x] Phase 3 — PostgreSQL and Prisma database foundation
 - [x] Phase 4 — Core email/password authentication and session management
 - [x] Phase 5 — Workspace management and backend-enforced RBAC
-- [ ] Phase 6 — Project management
-- [ ] Phase 7 — Task management and Kanban
+- [x] Phase 6 — Project management and project lifecycle
+- [x] Phase 7 — Task management and persistent Kanban ordering
 - [ ] Phase 8 — Real-time collaboration and comments
 - [ ] Phase 9 — Analytics and dashboards
 - [ ] Phase 10 — Deployment and operational documentation
