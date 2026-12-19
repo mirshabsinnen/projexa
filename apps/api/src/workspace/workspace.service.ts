@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { Prisma, WorkspaceRole } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { normalizeEmail, type AuthenticatedContext } from '../auth/auth.service.js';
+import { notifyWorkspaceMembershipRemoved } from '../realtime/realtime-invalidation.js';
 
 const safeUserSelect = { id: true, email: true, displayName: true } as const;
 const safeMemberSelect = { role: true, createdAt: true, user: { select: safeUserSelect } } as const;
@@ -82,6 +83,7 @@ export class WorkspaceService {
         await tx.workspaceMembership.delete({ where: { workspaceId_userId: { workspaceId, userId: memberId } } });
       }, { isolationLevel: 'Serializable' });
     } catch (error) { this.rethrowKnown(error, 'Member could not be removed'); }
+    notifyWorkspaceMembershipRemoved(workspaceId, memberId);
   }
 
   async transferOwnership(context: AuthenticatedContext, workspaceId: string, targetId: string) {
@@ -102,6 +104,7 @@ export class WorkspaceService {
     const membership = await this.membership(context, workspaceId);
     if (membership.role === WorkspaceRole.OWNER) throw new ForbiddenException({ code: 'TRANSFER_OWNERSHIP_FIRST', message: 'Transfer ownership before leaving' });
     await this.prisma.workspaceMembership.delete({ where: { workspaceId_userId: { workspaceId, userId: context.user.id } } });
+    notifyWorkspaceMembershipRemoved(workspaceId, context.user.id);
   }
 
   private async membership(context: AuthenticatedContext, workspaceId: string) {

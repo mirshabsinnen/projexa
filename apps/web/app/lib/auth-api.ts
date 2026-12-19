@@ -1,4 +1,4 @@
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
 export const API_V1_BASE_URL = `${API_BASE_URL}/api/v1`;
 const AUTH_API_PREFIX = `${API_V1_BASE_URL}/auth`;
 const WORKSPACE_API_PREFIX = `${API_V1_BASE_URL}/workspaces`;
@@ -37,6 +37,9 @@ export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export interface TaskSummary { id: string; projectId: string; creatorId: string | null; assigneeId: string | null; title: string; description: string | null; status: TaskStatus; priority: TaskPriority; dueDate: string | null; position: number; createdAt: string; updatedAt: string; creator: SafeUser | null; assignee: SafeUser | null }
 export interface TaskListResponse { items: TaskSummary[]; page: number; pageSize: number; total: number; totalPages: number }
 export interface TaskSummaryResponse { total: number; completed: number; remaining: number; completionPercentage: number; byStatus: Partial<Record<TaskStatus, number>> }
+export interface CommentAuthor { id: string; email: string; displayName: string }
+export interface TaskComment { id: string; taskId: string; authorId: string; body: string; createdAt: string; updatedAt: string; author: CommentAuthor }
+export interface CommentListResponse { items: TaskComment[]; page: number; pageSize: number; total: number; totalPages: number }
 
 interface ApiErrorBody {
   code?: string;
@@ -217,6 +220,10 @@ export async function createTask(workspaceId: string, projectId: string, input: 
 export async function updateTask(workspaceId: string, projectId: string, taskId: string, input: Partial<{ title: string; description: string | null; status: TaskStatus; priority: TaskPriority; assigneeId: string | null; dueDate: string | null }>): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
 export async function deleteTask(workspaceId: string, projectId: string, taskId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
 export async function moveTask(workspaceId: string, projectId: string, taskId: string, input: { destinationStatus: TaskStatus; beforeTaskId?: string; afterTaskId?: string }): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}/move`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
+export function getTaskComments(workspaceId: string, projectId: string, taskId: string): Promise<CommentListResponse> { return workspaceRequest<CommentListResponse>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}/comments`); }
+export async function createTaskComment(workspaceId: string, projectId: string, taskId: string, body: string): Promise<TaskComment> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskComment>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ body }) }); }
+export async function updateTaskComment(workspaceId: string, projectId: string, taskId: string, commentId: string, body: string): Promise<TaskComment> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskComment>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}/comments/${commentId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ body }) }); }
+export async function deleteTaskComment(workspaceId: string, projectId: string, taskId: string, commentId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}/comments/${commentId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }
 
 export async function signOut(): Promise<void> {
   const { csrfToken } = await getCsrfToken();

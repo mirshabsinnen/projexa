@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, TaskPriority, TaskStatus, WorkspaceRole } from '../../generated/prisma/client.js';
 import type { AuthenticatedContext } from '../auth/auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeEventService } from '../realtime/realtime-event.service.js';
 
 const safeUserSelect = { id: true, email: true, displayName: true } as const;
 const taskSelect = { id: true, projectId: true, creatorId: true, title: true, description: true, status: true, priority: true, dueDate: true, position: true, createdAt: true, updatedAt: true, creator: { select: safeUserSelect }, assignee: { select: safeUserSelect } } as const;
@@ -14,17 +15,19 @@ export interface TaskInput { title?: string; description?: string | null; status
 
 @Injectable()
 export class TaskService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly events: RealtimeEventService) {}
 
   async create(context: AuthenticatedContext, workspaceId: string, projectId: string, input: { title: string; description: string | null; status: TaskStatus; priority: TaskPriority; assigneeId: string | null; dueDate: Date | null }) {
     const access = await this.projectAccess(context, workspaceId, projectId, true);
     await this.validateAssignment(workspaceId, input.assigneeId);
     if (access.role === WorkspaceRole.MEMBER && input.assigneeId && input.assigneeId !== context.user.id) throw forbidden();
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const task = await this.prisma.$transaction(async (tx) => {
         const last = await tx.task.aggregate({ where: { projectId, status: input.status }, _max: { position: true } });
         return tx.task.create({ data: { projectId, creatorId: context.user.id, title: input.title, description: input.description, status: input.status, priority: input.priority, assigneeId: input.assigneeId, dueDate: input.dueDate, position: (last._max.position ?? -1) + 1 }, select: taskSelect });
       }, { isolationLevel: 'Serializable' });
+      this.events.publish('task.created', { workspaceId, projectId, taskId: task.id });
+      return task;
     } catch (error) { this.rethrowConflict(error, 'Task could not be created'); }
   }
 
@@ -57,7 +60,9 @@ export class TaskService {
       return this.move(context, workspaceId, projectId, taskId, input.status, undefined, undefined, patch);
     }
     await this.prisma.task.update({ where: { id: taskId }, data: input, select: { id: true } });
-    return this.get(context, workspaceId, projectId, taskId);
+    const task = await this.get(context, workspaceId, projectId, taskId);
+    this.events.publish('task.updated', { workspaceId, projectId, taskId });
+    return task;
   }
 
   async move(context: AuthenticatedContext, workspaceId: string, projectId: string, taskId: string, destinationStatus: TaskStatus, beforeTaskId?: string, afterTaskId?: string, patch: TaskInput = {}) {
@@ -67,7 +72,7 @@ export class TaskService {
     if (access.role === WorkspaceRole.MEMBER && existing.creatorId !== context.user.id && existing.assigneeId !== context.user.id) throw forbidden();
     if (beforeTaskId && afterTaskId) throw new BadRequestException({ code: 'INVALID_TASK_NEIGHBOR', message: 'Specify only one neighboring task' });
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const task = await this.prisma.$transaction(async (tx) => {
         const task = await tx.task.findFirst({ where: { id: taskId, projectId }, select: { status: true, position: true } });
         if (!task) throw notFound();
         const target = await tx.task.findMany({ where: { projectId, status: destinationStatus, id: { not: taskId } }, orderBy: [{ position: 'asc' }, { id: 'asc' }], select: { id: true } });
@@ -81,6 +86,8 @@ export class TaskService {
         await tx.task.update({ where: { id: taskId }, data: { ...patch, status: destinationStatus, position: index }, select: { id: true } });
         return tx.task.findUniqueOrThrow({ where: { id: taskId }, select: taskSelect });
       }, { isolationLevel: 'Serializable' });
+      this.events.publish('task.moved', { workspaceId, projectId, taskId });
+      return task;
     } catch (error) { this.rethrowConflict(error, 'Task movement conflicted with another update'); }
   }
 
@@ -88,6 +95,7 @@ export class TaskService {
     const access = await this.projectAccess(context, workspaceId, projectId, true); if (!managerRoles.includes(access.role)) throw forbidden();
     try {
       await this.prisma.$transaction(async (tx) => { const task = await tx.task.findFirst({ where: { id: taskId, projectId }, select: { status: true } }); if (!task) throw notFound(); await tx.task.delete({ where: { id: taskId } }); await this.normalize(tx, projectId, task.status); }, { isolationLevel: 'Serializable' });
+      this.events.publish('task.deleted', { workspaceId, projectId, taskId });
     } catch (error) { this.rethrowConflict(error, 'Task could not be deleted'); }
   }
 

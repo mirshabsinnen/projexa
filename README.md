@@ -2,7 +2,7 @@
 
 ## Workspace-centered project management for collaborative teams
 
-Projexa is a full-stack project management and team collaboration platform built as a production-oriented software engineering portfolio project. The current product slice provides secure email/password access, multi-workspace collaboration with backend-enforced role-based access control, workspace-scoped project lifecycle management, task management, and persistent Kanban ordering. Comments and real-time collaboration remain planned.
+Projexa is a full-stack project management and team collaboration platform built as a production-oriented software engineering portfolio project. The current product slice provides secure email/password access, multi-workspace collaboration with backend-enforced role-based access control, workspace-scoped project lifecycle management, task management, persistent Kanban ordering, task comments and single-instance real-time project updates.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs)](https://nestjs.com/)
@@ -54,6 +54,8 @@ Projexa is designed around a workspace boundary: users belong to workspaces, rol
 - Workspace-scoped project creation, listing, search, sorting, pagination, retrieval, and metadata editing.
 - Workspace-scoped task creation, retrieval, editing, deletion, assignment, filtering, pagination, progress summaries, and persisted Kanban movement.
 - Task creator identity for new tasks, member-level creator/assignee authorization, and archived-project mutation protection.
+- Task comments with author-scoped editing, OWNER/ADMIN moderation deletion, and archived-project read-only behavior.
+- Authenticated Socket.IO project rooms that invalidate authorized clients into server-authoritative REST refreshes after task, comment and project mutations.
 - Responsive Next.js authentication and workspace interfaces.
 - Unit, API, regression, and isolated PostgreSQL integration-test infrastructure.
 
@@ -61,8 +63,6 @@ Google OAuth code and its database foundation are present, but Google authentica
 
 ### Planned
 
-- Comments and discussions.
-- Real-time collaboration using Socket.IO.
 - Notifications, analytics, and richer dashboards.
 - Deployment and operational documentation.
 
@@ -79,9 +79,10 @@ Google OAuth code and its database foundation are present, but Google authentica
 | Local infrastructure | Docker Compose | Development and isolated test PostgreSQL |
 | Testing | Vitest and Supertest | Unit and HTTP/integration testing |
 | Password security | Argon2id via argon2 | Password hashing and verification |
+| Real-time transport | Socket.IO 4.8.1 | Authenticated project-room invalidation events |
 | OAuth foundation | openid-client 6.9.1 | Present but disabled/deferred |
 
-Socket.IO, Redis, BullMQ, cloud services, and message queues are not implemented application components.
+Redis, BullMQ, cloud services, and message queues are not implemented application components.
 
 ## Architecture
 
@@ -94,7 +95,8 @@ flowchart LR
     API[NestJS REST API<br/>/api/v1]
     Auth[Authentication and sessions]
     Workspace[Workspace management<br/>and RBAC]
-    Projects[Project metadata<br/>and workspace-scoped queries]
+    Projects[Projects, tasks<br/>and comments]
+    Realtime[Socket.IO collaboration<br/>project rooms]
     Prisma[Prisma 7.10.1]
     DB[(PostgreSQL 17)]
 
@@ -103,6 +105,8 @@ flowchart LR
     API --> Auth
     API --> Workspace
     API --> Projects
+    API --> Realtime
+    Realtime -->|Authenticated invalidation events| Web
     Auth --> Prisma
     Workspace --> Prisma
     Prisma --> DB
@@ -392,7 +396,7 @@ Project creation and editing support `PLANNING`, `IN_PROGRESS`, `ON_HOLD`, and `
 
 Task ordering is persisted by project, status and position. Movement validates same-project neighbors and updates positions transactionally. The frontend uses a server-authoritative refresh after successful drag-and-drop movement so the displayed order reflects the database.
 
-Comment and analytics endpoints are not implemented. See the [task management notes](./docs/task-management.md) for task permissions, ordering and archived-project behavior.
+Comment endpoints are implemented; analytics remain deferred. See the [task management notes](./docs/task-management.md), [comment management](./docs/comment-management.md), and [real-time collaboration](./docs/realtime-collaboration.md).
 
 ## Testing and quality
 
@@ -451,11 +455,13 @@ git diff --check
 - [x] Phase 5 — Workspace management and backend-enforced RBAC
 - [x] Phase 6 — Project management and project lifecycle
 - [x] Phase 7 — Task management and persistent Kanban ordering
-- [ ] Phase 8 — Real-time collaboration and comments
+- [x] Phase 8 — Real-time collaboration and comments (single-instance implementation)
 - [ ] Phase 9 — Analytics and dashboards
 - [ ] Phase 10 — Deployment and operational documentation
 
-Google OAuth remains deferred and disabled, requiring live provider/runtime verification before enablement. The application does not claim operational Google sign-in.
+Google OAuth remains deferred and disabled, requiring live provider/runtime verification before enablement. The application does not claim operational Google sign-in. Real-time delivery is best-effort notification; REST and PostgreSQL remain authoritative, and horizontal scaling would require a shared adapter or broker.
+
+Phase 8 comments and single-instance Socket.IO collaboration are implemented on this branch. Transport admission, project-room authorization, immediate in-process session/membership invalidation, recipient revalidation and acknowledged subscriptions are included; later phases remain planned.
 
 ## Screenshots and demonstration
 
