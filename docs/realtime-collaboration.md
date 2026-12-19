@@ -31,7 +31,7 @@ Transport admission and application authorization are distinct: Engine.IO reject
 
 ## Deployment limitation
 
-This implementation is intentionally single-instance. Socket.IO rooms and event delivery are held in process memory. Horizontal scaling requires a shared Socket.IO adapter or event-broker design, which is deferred. There is no Redis, notification store or persistent activity log in this phase.
+This implementation is intentionally single-instance. Socket.IO rooms and event delivery are held in process memory. Horizontal scaling requires a shared Socket.IO adapter or event-broker design, which is deferred. Personal notification invalidations reuse the authenticated collaboration connection and never expose notification payloads through project rooms.
 
 ## Local verification
 

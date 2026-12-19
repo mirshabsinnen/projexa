@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AuthProvider, OAuthIntent } from '../../generated/prisma/enums.ts';
+import { AuthProvider, OAuthIntent } from '../../generated/prisma/enums.js';
 
 describe('generated Prisma OAuth enums', () => {
   it('exports runtime values for OAuth database tests', () => {

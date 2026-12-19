@@ -1,15 +1,18 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { WorkspaceRole } from '../../generated/prisma/client.js';
+import { NotificationType, WorkspaceRole } from '../../generated/prisma/client.js';
+import { Optional } from '@nestjs/common';
 import type { AuthenticatedContext } from '../auth/auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeEventService } from '../realtime/realtime-event.service.js';
+import { NotificationService } from '../notification/notification.service.js';
+import type { NotificationInput } from '../notification/notification.service.js';
 
 const author = { id: true, email: true, displayName: true } as const;
 const commentSelect = { id: true, taskId: true, authorId: true, body: true, createdAt: true, updatedAt: true, author: { select: author } } as const;
 
 @Injectable()
 export class CommentService {
-  constructor(private readonly prisma: PrismaService, private readonly events: RealtimeEventService) {}
+  constructor(private readonly prisma: PrismaService, private readonly events: RealtimeEventService, @Optional() private readonly notifications?: NotificationService) {}
 
   async list(context: AuthenticatedContext, workspaceId: string, projectId: string, taskId: string, page = 1, pageSize = 50) {
     await this.taskAccess(context, workspaceId, projectId, taskId, false);
@@ -20,8 +23,20 @@ export class CommentService {
 
   async create(context: AuthenticatedContext, workspaceId: string, projectId: string, taskId: string, body: string) {
     await this.taskAccess(context, workspaceId, projectId, taskId, true);
-    const comment = await this.prisma.comment.create({ data: { taskId, authorId: context.user.id, body }, select: commentSelect });
+    let comment: { id: string; taskId: string; authorId: string; body: string; createdAt: Date; updatedAt: Date; author: { id: string; email: string; displayName: string } };
+    const recipients = new Set<string>();
+    if (this.notifications) {
+      comment = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.comment.create({ data: { taskId, authorId: context.user.id, body }, select: commentSelect });
+        const task = await tx.task.findUnique({ where: { id: taskId }, select: { creatorId: true, assigneeId: true } });
+        const inputs: NotificationInput[] = [];
+        for (const recipientId of new Set([task?.creatorId, task?.assigneeId])) if (recipientId && recipientId !== context.user.id) { recipients.add(recipientId); inputs.push({ recipientId, type: NotificationType.COMMENT_CREATED, title: 'New task comment', message: 'A new comment was added to a task you follow.', workspaceId, projectId, taskId }); }
+        for (const input of inputs) await this.notifications?.createInTransaction(tx, input);
+        return created;
+      });
+    } else comment = await this.prisma.comment.create({ data: { taskId, authorId: context.user.id, body }, select: commentSelect });
     this.events.publish('comment.created', { workspaceId, projectId, taskId, commentId: comment.id });
+    if (this.notifications) for (const recipientId of recipients) this.notifications.publishCreated({ recipientId });
     return comment;
   }
 

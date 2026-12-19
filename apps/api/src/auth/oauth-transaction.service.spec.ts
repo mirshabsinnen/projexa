@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AuthProvider, OAuthIntent } from '../../generated/prisma/enums.ts';
+import { AuthProvider, OAuthIntent } from '../../generated/prisma/enums.js';
 import type { AuthConfig } from './auth.config.js';
 import { OAuthBrowserBindingService, OAUTH_BROWSER_BINDING_COOKIE } from './oauth-browser-binding.service.js';
 import { OAuthCryptoService } from './oauth-crypto.service.js';

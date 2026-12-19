@@ -2,10 +2,11 @@ export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhos
 export const API_V1_BASE_URL = `${API_BASE_URL}/api/v1`;
 const AUTH_API_PREFIX = `${API_V1_BASE_URL}/auth`;
 const WORKSPACE_API_PREFIX = `${API_V1_BASE_URL}/workspaces`;
-export type ApiResource = 'auth' | 'workspaces';
+const NOTIFICATION_API_PREFIX = `${API_V1_BASE_URL}/notifications`;
+export type ApiResource = 'auth' | 'workspaces' | 'notifications';
 
 export function buildApiUrl(resource: ApiResource, path = ''): string {
-  const prefix = resource === 'auth' ? AUTH_API_PREFIX : WORKSPACE_API_PREFIX;
+  const prefix = resource === 'auth' ? AUTH_API_PREFIX : resource === 'workspaces' ? WORKSPACE_API_PREFIX : NOTIFICATION_API_PREFIX;
   return `${prefix}${path}`;
 }
 
@@ -37,6 +38,11 @@ export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export interface TaskSummary { id: string; projectId: string; creatorId: string | null; assigneeId: string | null; title: string; description: string | null; status: TaskStatus; priority: TaskPriority; dueDate: string | null; position: number; createdAt: string; updatedAt: string; creator: SafeUser | null; assignee: SafeUser | null }
 export interface TaskListResponse { items: TaskSummary[]; page: number; pageSize: number; total: number; totalPages: number }
 export interface TaskSummaryResponse { total: number; completed: number; remaining: number; completionPercentage: number; byStatus: Partial<Record<TaskStatus, number>> }
+export interface AnalyticsTaskItem { id: string; title: string; dueDate: string; projectId: string; projectName: string }
+export interface AnalyticsResponse { generatedAt: string; projects: { total: number; active: number; archived: number; byStatus: Record<string, number> }; tasks: { total: number; completed: number; open: number; completionPercentage: number; byStatus: Record<string, number>; byPriority: Record<string, number>; overdue: number; upcoming: number; assigned: number; unassigned: number }; projectProgress: Array<{ projectId: string; name: string; status: string; archivedAt: string | null; total: number; completed: number; remaining: number; completionPercentage: number }>; workload: Array<{ userId: string | null; email: string | null; displayName: string; openTasks: number; totalTasks: number }>; overdueTasks: AnalyticsTaskItem[]; upcomingTasks: AnalyticsTaskItem[] }
+export type NotificationType = 'TASK_ASSIGNED' | 'TASK_UNASSIGNED' | 'TASK_STATUS_CHANGED' | 'TASK_DUE_DATE_CHANGED' | 'COMMENT_CREATED' | 'WORKSPACE_MEMBER_ADDED' | 'WORKSPACE_ROLE_CHANGED';
+export interface NotificationItem { id: string; type: NotificationType; title: string; message: string; workspaceId: string; projectId: string | null; taskId: string | null; readAt: string | null; createdAt: string }
+export interface NotificationListResponse { items: NotificationItem[]; page: number; pageSize: number; total: number; totalPages: number }
 export interface CommentAuthor { id: string; email: string; displayName: string }
 export interface TaskComment { id: string; taskId: string; authorId: string; body: string; createdAt: string; updatedAt: string; author: CommentAuthor }
 export interface CommentListResponse { items: TaskComment[]; page: number; pageSize: number; total: number; totalPages: number }
@@ -216,6 +222,12 @@ export async function restoreProject(workspaceId: string, projectId: string): Pr
 export function getTasks(workspaceId: string, projectId: string, query: { search?: string; status?: TaskStatus; priority?: TaskPriority; assigneeId?: string; page?: number; pageSize?: number; sortBy?: 'title' | 'createdAt' | 'updatedAt' | 'dueDate' | 'position'; sortOrder?: 'asc' | 'desc' } = {}): Promise<TaskListResponse> { const params = new URLSearchParams(); for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value)); return workspaceRequest<TaskListResponse>(`/${workspaceId}/projects/${projectId}/tasks${params.size ? `?${params.toString()}` : ''}`); }
 export function getTask(workspaceId: string, projectId: string, taskId: string): Promise<TaskSummary> { return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`); }
 export function getTaskSummary(workspaceId: string, projectId: string): Promise<TaskSummaryResponse> { return workspaceRequest<TaskSummaryResponse>(`/${workspaceId}/projects/${projectId}/tasks/summary`); }
+export function getWorkspaceAnalytics(workspaceId: string, includeArchived = false): Promise<AnalyticsResponse> { return workspaceRequest<AnalyticsResponse>(`/${workspaceId}/analytics?includeArchived=${includeArchived ? 'true' : 'false'}`); }
+export function getProjectAnalytics(workspaceId: string, projectId: string): Promise<AnalyticsResponse> { return workspaceRequest<AnalyticsResponse>(`/${workspaceId}/projects/${projectId}/analytics`); }
+export function getNotifications(query: { page?: number; pageSize?: number; unreadOnly?: boolean } = {}): Promise<NotificationListResponse> { const params = new URLSearchParams(); if (query.page) params.set('page', String(query.page)); if (query.pageSize) params.set('pageSize', String(query.pageSize)); if (query.unreadOnly) params.set('unreadOnly', 'true'); return request<NotificationListResponse>(`${params.size ? `?${params.toString()}` : ''}`, {}, 'notifications'); }
+export function getUnreadNotificationCount(): Promise<{ unreadCount: number }> { return request<{ unreadCount: number }>('/unread-count', {}, 'notifications'); }
+export async function markNotificationRead(notificationId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await request<void>(`/${notificationId}/read`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, 'notifications', true); }
+export async function markAllNotificationsRead(): Promise<{ updated: number }> { const { csrfToken } = await getCsrfToken(); return request<{ updated: number }>('/read-all', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, 'notifications'); }
 export async function createTask(workspaceId: string, projectId: string, input: { title: string; description?: string; status?: TaskStatus; priority?: TaskPriority; assigneeId?: string | null; dueDate?: string | null }): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
 export async function updateTask(workspaceId: string, projectId: string, taskId: string, input: Partial<{ title: string; description: string | null; status: TaskStatus; priority: TaskPriority; assigneeId: string | null; dueDate: string | null }>): Promise<TaskSummary> { const { csrfToken } = await getCsrfToken(); return workspaceRequest<TaskSummary>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) }); }
 export async function deleteTask(workspaceId: string, projectId: string, taskId: string): Promise<void> { const { csrfToken } = await getCsrfToken(); await workspaceRequest<void>(`/${workspaceId}/projects/${projectId}/tasks/${taskId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: '{}' }, true); }

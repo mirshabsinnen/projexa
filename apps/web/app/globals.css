@@ -143,5 +143,33 @@ body {
 .comment-form label { display: grid; gap: 8px; color: var(--deep); font-size: .84rem; font-weight: 700; }
 .comment-form textarea { min-height: 90px; width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; font: inherit; resize: vertical; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.analytics-panel { display: grid; gap: 22px; margin-top: 34px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.72); padding: 22px; }
+.analytics-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.analytics-heading h2 { margin: 0; color: var(--deep); font-size: 1.35rem; }
+.analytics-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.analytics-kpis div { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 10px; background: rgba(238,242,236,.65); padding: 13px; }
+.analytics-kpis strong { color: var(--deep); font-size: 1.5rem; }
+.analytics-kpis span { color: var(--muted); font-size: .78rem; }
+.analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.analytics-grid > section, .analytics-panel > section { border-top: 1px solid var(--line); padding-top: 16px; }
+.analytics-grid h3, .analytics-panel > section h3 { margin: 0 0 12px; color: var(--deep); font-size: 1rem; }
+.metric-row { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px solid rgba(213,222,216,.7); padding: 8px 0; color: var(--muted); }
+.metric-row strong { color: var(--deep); }
+.deadline-list { display: grid; gap: 8px; }
+.deadline-list a { display: flex; justify-content: space-between; gap: 12px; color: var(--deep); text-decoration: none; }
+.deadline-list a:hover { text-decoration: underline; }
+.deadline-list small { color: var(--muted); }
+.notification-center { position: relative; }
+.notification-bell { border: 1px solid var(--line); border-radius: 999px; background: white; padding: 8px 12px; color: var(--deep); font: inherit; cursor: pointer; }
+.notification-bell span { display: inline-grid; min-width: 20px; height: 20px; place-items: center; margin-left: 5px; border-radius: 999px; background: var(--deep); color: white; font-size: .72rem; }
+.notification-popover { position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(390px, calc(100vw - 32px)); display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: 0 16px 40px rgba(28,53,45,.16); padding: 14px; }
+.notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.notification-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; border-bottom: 1px solid rgba(213,222,216,.7); padding: 10px 0; }
+.notification-item.unread { border-left: 3px solid var(--deep); padding-left: 9px; }
+.notification-item p { margin: 4px 0; color: var(--muted); font-size: .86rem; }
+.notification-item small { color: var(--muted); font-size: .72rem; }
+.notification-item a { align-self: end; color: var(--deep); font-size: .8rem; font-weight: 700; }
+.workspace-notifications { margin: 16px 0; }
+@media (max-width: 760px) { .analytics-heading, .deadline-list a { align-items: flex-start; flex-direction: column; } .analytics-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .workspace-page { display: block; } .workspace-sidebar { border-right: 0; border-bottom: 1px solid var(--line); } .workspace-nav { display: flex; overflow-x: auto; } .workspace-create-form, .settings-form, .inline-form { display: grid; align-items: stretch; } .member-row { align-items: flex-start; flex-wrap: wrap; } .kanban-board { grid-template-columns: repeat(4, minmax(220px, 1fr)); } }
 @media (max-width: 760px) { .auth-page { display: block; } .auth-panel { min-height: 100vh; width: 100%; padding: 40px 24px 56px; } .auth-aside { display: none; } .auth-panel h1 { font-size: clamp(2.8rem, 14vw, 4rem); } .dashboard-content { width: min(100% - 40px, 1040px); } .empty-state { padding: 32px 24px; } }

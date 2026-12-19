@@ -63,7 +63,7 @@ Google OAuth code and its database foundation are present, but Google authentica
 
 ### Planned
 
-- Notifications, analytics, and richer dashboards.
+- Email, SMS and push notifications, scheduled reminders, and richer operational reporting.
 - Deployment and operational documentation.
 
 ## Technology stack
@@ -396,7 +396,20 @@ Project creation and editing support `PLANNING`, `IN_PROGRESS`, `ON_HOLD`, and `
 
 Task ordering is persisted by project, status and position. Movement validates same-project neighbors and updates positions transactionally. The frontend uses a server-authoritative refresh after successful drag-and-drop movement so the displayed order reflects the database.
 
-Comment endpoints are implemented; analytics remain deferred. See the [task management notes](./docs/task-management.md), [comment management](./docs/comment-management.md), and [real-time collaboration](./docs/realtime-collaboration.md).
+### Notifications and analytics
+
+| Method | Path | Description | Authorization |
+| --- | --- | --- | --- |
+| GET | /api/v1/notifications | List recipient notifications with pagination and optional unread filtering | Recipient session and current workspace membership |
+| GET | /api/v1/notifications/unread-count | Count visible unread notifications | Recipient session and current workspace membership |
+| PATCH | /api/v1/notifications/:notificationId/read | Mark one visible notification read | Recipient session + CSRF |
+| PATCH | /api/v1/notifications/read-all | Mark all visible notifications read | Recipient session + CSRF |
+| GET | /api/v1/workspaces/:workspaceId/analytics | Workspace project/task aggregates | Workspace member |
+| GET | /api/v1/workspaces/:workspaceId/projects/:projectId/analytics | Project task aggregates | Workspace member |
+
+Notification records are created by trusted task, comment and membership mutations; clients cannot create arbitrary notifications. Personal realtime delivery sends only an invalidation event and refetches authorized REST state. Analytics are read-only and use persisted project/task data.
+
+Comment endpoints, workspace/project analytics and persistent recipient-scoped notifications are implemented. See the [task management notes](./docs/task-management.md), [comment management](./docs/comment-management.md), [analytics](./docs/analytics.md), [notification management](./docs/notification-management.md), and [real-time collaboration](./docs/realtime-collaboration.md).
 
 ## Testing and quality
 
@@ -456,7 +469,7 @@ git diff --check
 - [x] Phase 6 — Project management and project lifecycle
 - [x] Phase 7 — Task management and persistent Kanban ordering
 - [x] Phase 8 — Real-time collaboration and comments (single-instance implementation)
-- [ ] Phase 9 — Analytics and dashboards
+- [x] Phase 9 — Notifications, analytics and dashboards
 - [ ] Phase 10 — Deployment and operational documentation
 
 Google OAuth remains deferred and disabled, requiring live provider/runtime verification before enablement. The application does not claim operational Google sign-in. Real-time delivery is best-effort notification; REST and PostgreSQL remain authoritative, and horizontal scaling would require a shared adapter or broker.

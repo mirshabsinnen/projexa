@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { AuthProvider, OAuthIntent } from '../generated/prisma/enums.ts';
+import { AuthProvider, OAuthIntent } from '../generated/prisma/enums.js';
 import { createApplication } from '../src/bootstrap.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { OAuthTransactionService } from '../src/auth/oauth-transaction.service.js';

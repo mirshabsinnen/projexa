@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
-import { AuthProvider, OAuthIntent } from '../generated/prisma/enums.ts';
+import { AuthProvider, OAuthIntent } from '../generated/prisma/enums.js';
 import { createApplication } from '../src/bootstrap.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { TEST_WEB_ORIGIN } from './support/e2e-config.js';

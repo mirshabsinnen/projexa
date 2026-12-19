@@ -1,15 +1,17 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, WorkspaceRole } from '../../generated/prisma/client.js';
+import { NotificationType, Prisma, WorkspaceRole } from '../../generated/prisma/client.js';
+import { Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { normalizeEmail, type AuthenticatedContext } from '../auth/auth.service.js';
 import { notifyWorkspaceMembershipRemoved } from '../realtime/realtime-invalidation.js';
+import { NotificationService } from '../notification/notification.service.js';
 
 const safeUserSelect = { id: true, email: true, displayName: true } as const;
 const safeMemberSelect = { role: true, createdAt: true, user: { select: safeUserSelect } } as const;
 
 @Injectable()
 export class WorkspaceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly notifications?: NotificationService) {}
 
   async create(context: AuthenticatedContext, name: string) {
     try {
@@ -58,8 +60,10 @@ export class WorkspaceService {
         const actor = await tx.workspaceMembership.findUnique({ where: { workspaceId_userId: { workspaceId, userId: context.user.id } } });
         if (!actor || !this.canManageMembers(actor.role, WorkspaceRole.MEMBER)) throw this.forbidden();
         await tx.workspaceMembership.create({ data: { workspaceId, userId: user.id, role: WorkspaceRole.MEMBER } });
+        if (this.notifications && user.id !== context.user.id) await this.notifications.createInTransaction(tx, { recipientId: user.id, type: NotificationType.WORKSPACE_MEMBER_ADDED, title: 'Added to workspace', message: 'You were added to a workspace.', workspaceId });
       }, { isolationLevel: 'Serializable' });
     } catch (error) { this.rethrowKnown(error, 'Member could not be added'); }
+    if (this.notifications && user.id !== context.user.id) this.notifications.publishCreated({ recipientId: user.id });
     return { ...user, role: WorkspaceRole.MEMBER };
   }
 
@@ -67,6 +71,19 @@ export class WorkspaceService {
     if (role === WorkspaceRole.OWNER) throw new ForbiddenException({ code: 'OWNERSHIP_TRANSFER_REQUIRED', message: 'Use ownership transfer to change the owner' });
     await this.requireRole(context, workspaceId, [WorkspaceRole.OWNER]);
     if (memberId === context.user.id) throw new ForbiddenException({ code: 'OWNER_PROTECTED', message: 'The owner cannot change their own role' });
+    if (this.notifications) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const actor = await tx.workspaceMembership.findUnique({ where: { workspaceId_userId: { workspaceId, userId: context.user.id } } });
+          const target = await tx.workspaceMembership.findUnique({ where: { workspaceId_userId: { workspaceId, userId: memberId } } });
+          if (!actor || actor.role !== WorkspaceRole.OWNER || !target || target.role === WorkspaceRole.OWNER) throw this.notFound();
+          await tx.workspaceMembership.update({ where: { workspaceId_userId: { workspaceId, userId: memberId } }, data: { role } });
+          await this.notifications?.createInTransaction(tx, { recipientId: memberId, type: NotificationType.WORKSPACE_ROLE_CHANGED, title: 'Workspace role changed', message: `Your workspace role is now ${role}.`, workspaceId });
+        }, { isolationLevel: 'Serializable' });
+      } catch (error) { this.rethrowKnown(error, 'Workspace role could not be changed'); }
+      this.notifications.publishCreated({ recipientId: memberId });
+      return this.member(context, workspaceId, memberId);
+    }
     const result = await this.prisma.workspaceMembership.updateMany({ where: { workspaceId, userId: memberId, role: { in: [WorkspaceRole.ADMIN, WorkspaceRole.MEMBER] } }, data: { role } });
     if (result.count !== 1) throw this.notFound();
     return this.member(context, workspaceId, memberId);

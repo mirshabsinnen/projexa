@@ -39,11 +39,11 @@ describe('CollaborationGateway transport admission', () => {
     const url = await start();
     client = connect(url, { transports: ['websocket'], extraHeaders: { Origin: 'http://localhost:3000', Cookie: 'projexa_session=valid' } });
     await expect(new Promise<void>((resolve, reject) => { client?.once('connect', () => resolve()); client?.once('connect_error', reject); })).resolves.toBeUndefined();
-    await expect(new Promise<{ ok?: boolean }>((resolve) => client?.timeout(1000).emit('project.subscribe', { workspaceId, projectId }, (_error, response) => resolve(response)))).resolves.toEqual({ ok: true });
+    await expect(new Promise<{ ok?: boolean }>((resolve) => client?.timeout(1000).emit('project.subscribe', { workspaceId, projectId }, (_error: Error | null, response: { ok?: boolean }) => resolve(response)))).resolves.toEqual({ ok: true });
     client.disconnect();
     client.connect();
     await expect(new Promise<void>((resolve, reject) => { client?.once('connect', () => resolve()); client?.once('connect_error', reject); })).resolves.toBeUndefined();
-    await expect(new Promise<{ ok?: boolean }>((resolve) => client?.timeout(1000).emit('project.subscribe', { workspaceId, projectId }, (_error, response) => resolve(response)))).resolves.toEqual({ ok: true });
+    await expect(new Promise<{ ok?: boolean }>((resolve) => client?.timeout(1000).emit('project.subscribe', { workspaceId, projectId }, (_error: Error | null, response: { ok?: boolean }) => resolve(response)))).resolves.toEqual({ ok: true });
   });
 
   it('rejects missing-session and disallowed-origin transport connections', async () => {

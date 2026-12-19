@@ -35,6 +35,17 @@ export class RealtimeEventService {
     }
   }
 
+  publishNotificationInvalidation(userId: string): void {
+    for (const client of this.sockets.values()) if (client.data.auth?.user?.id === userId) {
+      this.enqueue(client, async () => {
+        const context = await this.context(client);
+        if (!context || context.user.id !== userId) { client.disconnect(true); return; }
+        client.data.auth = context;
+        client.emit('notification.invalidate');
+      });
+    }
+  }
+
   room(workspaceId: string, projectId: string): string { return `workspace:${workspaceId}:project:${projectId}`; }
 
   private enqueue(client: Socket, operation: () => Promise<void>): void {
