@@ -42,4 +42,4 @@ Unknown or inaccessible workspace IDs return the same not-found behavior as othe
 - `/workspaces/:workspaceId/members` manages members according to the current role.
 - `/workspaces/:workspaceId/settings` updates the name, transfers ownership, or leaves when eligible.
 
-Projects, tasks, invitations, permanent deletion, real-time updates, and analytics remain deferred.
+Projects and tasks are implemented as workspace-scoped features. Task permissions, creator/assignee rules, persistent Kanban ordering and project progress are documented in [task-management.md](./task-management.md). Invitation workflows, permanent deletion, real-time updates and analytics remain deferred. Google OAuth also remains disabled and deferred pending live provider verification.
